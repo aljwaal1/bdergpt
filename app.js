@@ -67,14 +67,67 @@ async function playRec(key){try{let b=await getAudio(key); if(b)await playBlob(b
 async function deleteRec(key){await delAudio(key);toast('تم حذف التسجيل');updateRecStatus(key)}
 async function updateRecStatus(key){let el=document.querySelector('[data-rec-status]');if(!el)return;try{let r=await getAudioRecord(key);el.textContent=r?'✅ يوجد تسجيل محفوظ — سيتم تشغيله بدل نطق الجهاز':'لا يوجد تسجيل محفوظ بعد';}catch(e){el.textContent='جاهز للتسجيل'}}
 setTimeout(()=>document.querySelectorAll('[data-rec-key]').forEach(x=>updateRecStatus(x.dataset.recKey)),300);
-function home(){layout(`<div class="topbar"><button class="pill" onclick="parentPanel()">👨‍👩‍👧 الوالدان</button><button class="iconBtn" onclick="parentPanel()">⚙️</button></div><section class="hero"><div class="heroContent"><div><div class="logo">عالم <b>بدر</b></div><div class="subtitle">نتعلم ونلعب معاً</div></div><div class="badrBig"><span class="heroWave">👋</span></div></div></section><div class="sectionTitle">⭐ أقسام تعليمية مبهرة</div><div class="grid"><button class="tile" onclick="listPage('animals','الحيوانات','🐾')"><div class="emoji">🦁</div><b>الحيوانات</b><span>صور وأصوات</span></button><button class="tile" onclick="listPage('food','الفواكه والخضروات','🍎')"><div class="emoji">🍎</div><b>الفواكه والخضروات</b><span>عربي وإنجليزي</span></button><button class="tile" onclick="listPage('transport','وسائل النقل','🚗')"><div class="emoji">🚗</div><b>وسائل النقل</b><span>مركبات جميلة</span></button><button class="tile" onclick="listPage('colors','الألوان','🎨')"><div class="emoji">🎨</div><b>الألوان</b><span>تعلم باللمس</span></button><button class="tile" onclick="listPage('shapes','الأشكال','🔺')"><div class="emoji">🔺</div><b>الأشكال</b><span>دائرة ومربع</span></button><button class="tile" onclick="listPage('arabic','الحروف العربية','🔤')"><div class="emoji">أ ب</div><b>الحروف العربية</b><span>نطق وتسجيل</span></button><button class="tile" onclick="listPage('english','الحروف الإنجليزية','🔠')"><div class="emoji">A B</div><b>English Letters</b><span>Pronunciation</span></button><button class="tile" onclick="numbersPage()"><div class="emoji">123</div><b>الأرقام</b><span>0 إلى 20</span></button></div><div class="sectionTitle">🎮 ألعاب تعليمية ممتعة</div><div class="grid">${gameTiles()}</div>`,'home')}
+const BOOKMARK_KEY = 'badr-kids-bookmark-v1';
+
+function validStoryPage(id, page) {
+  return Number.isInteger(id) && Number.isInteger(page) && id >= 0 &&
+    id < stories.length && page >= 0 && page < stories[id][2].length;
+}
+
+function readStoryBookmark() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(BOOKMARK_KEY));
+    return Array.isArray(saved) && saved.length === 2 && validStoryPage(...saved) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveStoryBookmark(id, page) {
+  try { localStorage.setItem(BOOKMARK_KEY, JSON.stringify([id, page])); } catch {}
+}
+
+function clearStoryBookmark(id) {
+  try { if (readStoryBookmark()?.[0] === id) localStorage.removeItem(BOOKMARK_KEY); } catch {}
+}
+
+function storyBookmarkCard() {
+  const saved = readStoryBookmark();
+  const current = saved && stories[saved[0]];
+  return `<section class="badr-bookmark" aria-labelledby="badr-bookmark-heading">
+    <img class="badr-bookmark-art" src="assets/images/story-lantern.svg" alt="" width="160" height="160" />
+    <div class="badr-bookmark-copy">
+      <span class="badr-bookmark-kicker">ركن القصص</span>
+      <h2 id="badr-bookmark-heading">مغامرتي مع بدر</h2>
+      ${current ? `<p><b>${current[0]}</b><span>الصفحة ${saved[1]+1} من ${current[2].length}</span></p>`
+        : '<p>افتح قصة، وسيحتفظ بدر بآخر صفحة وصلت إليها.</p>'}
+      <button class="badr-bookmark-cta" onclick="${saved ? `story(${saved[0]},${saved[1]})` : 'storiesPage()'}">
+        ${saved ? 'تابع القراءة' : 'اختر قصة'} <span aria-hidden="true">←</span>
+      </button>
+    </div>
+  </section>`;
+}
+function home(){layout(`<div class="topbar"><button class="pill" onclick="parentPanel()">👨‍👩‍👧 الوالدان</button><button class="iconBtn" onclick="parentPanel()">⚙️</button></div><section class="hero"><div class="heroContent"><div><div class="logo">عالم <b>بدر</b></div><div class="subtitle">نتعلم ونلعب معاً</div></div><div class="badrBig"><span class="heroWave">👋</span></div></div></section>${storyBookmarkCard()}<div class="sectionTitle">⭐ أقسام تعليمية مبهرة</div><div class="grid"><button class="tile" onclick="listPage('animals','الحيوانات','🐾')"><div class="emoji">🦁</div><b>الحيوانات</b><span>صور وأصوات</span></button><button class="tile" onclick="listPage('food','الفواكه والخضروات','🍎')"><div class="emoji">🍎</div><b>الفواكه والخضروات</b><span>عربي وإنجليزي</span></button><button class="tile" onclick="listPage('transport','وسائل النقل','🚗')"><div class="emoji">🚗</div><b>وسائل النقل</b><span>مركبات جميلة</span></button><button class="tile" onclick="listPage('colors','الألوان','🎨')"><div class="emoji">🎨</div><b>الألوان</b><span>تعلم باللمس</span></button><button class="tile" onclick="listPage('shapes','الأشكال','🔺')"><div class="emoji">🔺</div><b>الأشكال</b><span>دائرة ومربع</span></button><button class="tile" onclick="listPage('arabic','الحروف العربية','🔤')"><div class="emoji">أ ب</div><b>الحروف العربية</b><span>نطق وتسجيل</span></button><button class="tile" onclick="listPage('english','الحروف الإنجليزية','🔠')"><div class="emoji">A B</div><b>English Letters</b><span>Pronunciation</span></button><button class="tile" onclick="numbersPage()"><div class="emoji">123</div><b>الأرقام</b><span>0 إلى 20</span></button></div><div class="sectionTitle">🎮 ألعاب تعليمية ممتعة</div><div class="grid">${gameTiles()}</div>`,'home')}
 function gameTiles(){return [['quizPic','ترتيب الحروف','🧩'],['countGame','الأرقام والعد','🎈'],['englishPic','التركيب والصور','🍎'],['bubbleLetters','اختر الحرف الصحيح','🐱'],['memoryGame','لعبة الذاكرة','🧠'],['quizSound','من أنا؟','🐻'],['colorGame','فقاعات الحروف','🎈'],['shapeGame','متاهة الحيوانات','🐰']].map(g=>`<button class="tile gameTile" onclick="${g[0]}()"><div class="emoji">${g[2]}</div><b>${g[1]}</b><span>اضغط وابدأ</span></button>`).join('')}
 function listPage(kind,title,icon){let arr=data[kind];layout(`<div class="row space"><button class="back" onclick="home()">الرئيسية</button><span class="chip">${icon} ${title}</span></div><div class="grid">${arr.map((x,i)=>`<button class="tile" onclick="detail('${kind}',${i})"><div class="emoji">${x[1]}</div><b>${x[2]}</b><span>${x[3]||x[2]}</span></button>`).join('')}</div>`,'home')}
 function detail(kind,i){let x=data[kind][i], key=audioKey(kind,x[0]||i,'ar');let animalBtn=(kind==='animals'&&x[4])?`<button class="btn sun" onclick="new Audio('assets/audio/animals/${x[4]}').play()">🐾 صوت الحيوان</button>`:'';layout(`<div class="row space"><button class="back" onclick="listPage('${kind}','${kind==='animals'?'الحيوانات':kind==='food'?'الفواكه والخضروات':kind==='transport'?'وسائل النقل':kind==='colors'?'الألوان':kind==='shapes'?'الأشكال':kind==='arabic'?'الحروف العربية':'الحروف الإنجليزية'}','')">رجوع</button><span class="chip">🐻 بدر معك</span></div><div class="wordAr">${x[2]}</div><div class="wordEn">${x[3]||''}</div><div class="scene"><div class="mainEmoji">${x[1]}</div></div><div class="card"><div class="infoBox">${x[5]||`اضغط على النطق، أو سجّل صوتك العربي ليصبح التطبيق بصوت بشري.`}</div><div class="actions"><button class="btn green" onclick="playRecordedOrSpeak('${key}','${x[2]}')">🔊 نطق عربي</button><button class="btn" onclick="speak('${x[3]||x[2]}','en-US')">🔊 English</button>${animalBtn}</div></div><div class="card recordPanel" data-rec-key="${key}"><h3 class="center">🎙️ تسجيل صوتك بالعربي</h3><p class="center">اضغط تسجيل وقل: "${x[2]}"</p><p class="center muted" data-rec-status>جاري فحص التسجيل...</p><div class="actions"><button class="btn pink" onclick="startRec('${key}')">🎙️ تسجيل</button><button class="btn sun" onclick="stopRec()">⏹️ إيقاف</button><button class="btn green" onclick="playRec('${key}')">▶️ تشغيل تسجيلي</button><button class="btn danger" onclick="deleteRec('${key}')">🗑️ حذف</button></div><div class="wavebar"></div></div><div class="thumbs">${data[kind].slice(0,10).map((t,j)=>`<button class="thumb" onclick="detail('${kind}',${j})">${t[1]}</button>`).join('')}</div>`,'home')}
 function numbersPage(){let arr=Array.from({length:21},(_,i)=>['num'+i,String(i),String(i),String(i)]);data.numbers=arr;listPage('numbers','الأرقام','🔢')}
-function storiesPage(){layout(`<div class="row space"><button class="back" onclick="home()">الرئيسية</button><span class="chip">📖 30 قصة قصيرة</span></div><div class="grid">${stories.map((s,i)=>`<button class="tile" onclick="story(${i},0)"><div class="emoji">${s[1]}</div><b>${s[0]}</b><span>${s[2].length} صفحات</span></button>`).join('')}</div>`,'stories')}
-function story(i,p){let s=stories[i], pages=s[2], pct=Math.round((p+1)/pages.length*100), key=audioKey('story'+i,p,'ar');layout(`<div class="row space"><button class="back" onclick="storiesPage()">القصص</button><span class="chip">${p+1}/${pages.length}</span></div><div class="card"><div class="progress"><i style="width:${pct}%"></i></div><h2 class="title">${s[0]}</h2><div class="scene"><div class="mainEmoji">${s[1]}</div></div><p class="storyText">${pages[p]}</p><p class="center muted" data-rec-status data-rec-key="${key}">جاري فحص التسجيل...</p><div class="actions"><button class="btn green" onclick="playRecordedOrSpeak('${key}','${pages[p]}')">🔊 اسمع الصفحة</button><button class="btn pink" onclick="startRec('${key}')">🎙️ سجل الصفحة</button><button class="btn sun" onclick="stopRec()">⏹️ إيقاف</button><button class="btn alt" onclick="playRec('${key}')">▶️ تسجيلي</button>${p>0?`<button class="btn alt" onclick="story(${i},${p-1})">السابق</button>`:''}${p<pages.length-1?`<button class="btn" onclick="story(${i},${p+1})">التالي</button>`:`<button class="btn sun" onclick="finishStory(${i})">أنهيت القصة ⭐</button>`}</div></div>`,'stories')}
-function finishStory(i){if(!state.stories[i]){state.stories[i]=1;state.stars+=2;save()}toast('رائع! أنهيت القصة');storiesPage()}
+function storiesPage() {
+  const saved = readStoryBookmark();
+  layout(`<div class="row space"><button class="back" onclick="home()">الرئيسية</button><span class="chip">📖 ${stories.length} قصة قصيرة</span></div>
+    <div class="grid story-library">${stories.map((s, i) => {
+      const reading = saved?.[0] === i;
+      const progress = reading ? 'تابع من الصفحة ' + (saved[1]+1) : '';
+      const completed = state.stories[i] ? 'مكتملة' : '';
+      return `<button class="tile story-card${reading ? ' is-reading' : ''}" onclick="story(${i},${reading ? saved[1] : 0})">
+        <div class="emoji" aria-hidden="true">${s[1]}</div><b>${s[0]}</b><span>${s[2].length} صفحات</span>
+        ${completed ? `<span class="story-badge story-done">${completed}</span>` : ''}
+        ${progress ? `<span class="story-badge">${progress}</span>` : ''}
+      </button>`;
+    }).join('')}</div>`,'stories');
+}
+function story(i,p){if(!validStoryPage(i,p))return storiesPage();saveStoryBookmark(i,p);let s=stories[i], pages=s[2], pct=Math.round((p+1)/pages.length*100), key=audioKey('story'+i,p,'ar');layout(`<div class="row space"><button class="back" onclick="storiesPage()">القصص</button><span class="chip" aria-label="الصفحة ${p+1} من ${pages.length}"><bdi>${p+1}/${pages.length}</bdi></span></div><div class="card"><div class="progress" role="progressbar" aria-label="تقدّم القصة" aria-valuemin="0" aria-valuemax="${pages.length}" aria-valuenow="${p+1}"><i style="width:${pct}%"></i></div><h2 class="title">${s[0]}</h2><div class="scene"><div class="mainEmoji">${s[1]}</div></div><p class="storyText">${pages[p]}</p><p class="center muted" data-rec-status data-rec-key="${key}">جاري فحص التسجيل...</p><div class="actions"><button class="btn green" onclick="playRecordedOrSpeak('${key}','${pages[p]}')">🔊 اسمع الصفحة</button><button class="btn pink" onclick="startRec('${key}')">🎙️ سجل الصفحة</button><button class="btn sun" onclick="stopRec()">⏹️ إيقاف</button><button class="btn alt" onclick="playRec('${key}')">▶️ تسجيلي</button>${p>0?`<button class="btn alt" onclick="story(${i},${p-1})">السابق</button>`:''}${p<pages.length-1?`<button class="btn" onclick="story(${i},${p+1})">التالي</button>`:`<button class="btn sun" onclick="finishStory(${i})">أنهيت القصة ⭐</button>`}</div></div>`,'stories')}
+function finishStory(i){if(!validStoryPage(i,0))return storiesPage();clearStoryBookmark(i);if(!state.stories[i]){state.stories[i]=1;state.stars+=2;save()}toast('رائع! أنهيت القصة');storiesPage()}
 function games(){layout(`<div class="sectionTitle">🎮 ألعاب تعليمية مفتوحة</div><div class="grid">${gameTiles()}</div>`,'games')}
 function pick(a){return a[Math.floor(Math.random()*a.length)]}function shuffle(a){return [...a].sort(()=>Math.random()-.5)}function pool(){return [...data.animals,...data.food,...data.transport]}
 function check(btn,ok,next){document.querySelectorAll('.qopt,.tile').forEach(b=>b.disabled=true);btn.classList.add(ok?'good':'bad'); if(ok){state.stars++;state.games++;save();speak('أحسنت','ar-JO');toast('إجابة صحيحة ⭐')}else speak('حاول مرة أخرى','ar-JO');let p=document.createElement('div');p.className='card center';p.innerHTML=`<button class="btn green" onclick="${next}()">السؤال التالي ▶</button><button class="btn alt" onclick="games()">رجوع للألعاب</button>`;$('.wrap').appendChild(p)}
