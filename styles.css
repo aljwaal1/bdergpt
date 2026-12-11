@@ -54,3 +54,12 @@
 @media(min-width:680px){.badr-first-learning{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .badr-welcome-resume{display:block;min-height:44px;margin:3px 0 0;padding:4px 3px;color:#edffff;background:transparent;border:0;border-bottom:1px solid #9de0ce;font-size:.81rem;font-weight:800}
 .badr-welcome-resume:focus-visible{outline:3px solid #ffe6a1;outline-offset:3px}
+
+/* Sound status stays reachable above the bottom navigation. */
+.badr-audio-controls{position:fixed;z-index:23;inset-inline:max(10px,env(safe-area-inset-right),env(safe-area-inset-left));bottom:calc(73px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:8px;max-width:620px;margin-inline:auto;padding:7px 10px;border:1px solid transparent;border-radius:14px;opacity:0;pointer-events:none}
+.badr-audio-controls.has-message{background:#f9fbff;color:#20364f;border-color:#76aacd;box-shadow:0 6px 20px #082a4e52;opacity:1;pointer-events:auto}
+.badr-audio-controls [data-audio-status]{min-width:0;margin:0;font-size:.81rem;line-height:1.5;color:#183852;text-align:start}
+.badr-audio-controls [data-audio-stop]{min-height:44px;flex-shrink:0;margin:0;padding:4px 8px;font-size:.78rem}
+.badr-audio-controls [hidden]{display:none}
+.badr-audio-credit{color:#133f81;text-underline-offset:3px}
+.badr-audio-credit:focus-visible,.badr-audio-controls button:focus-visible{outline:2px solid #173987;outline-offset:3px}
