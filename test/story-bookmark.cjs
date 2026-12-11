@@ -36,12 +36,12 @@ test('legacy state survives '+(testOffline?'offline':'online')+' resume and stor
   await page.reload();
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   if (testOffline) assert.equal(await page.evaluate(async () => {
-    const cache = await caches.open('badr-kids-v3-bookmark');
+    const cache = await caches.open('badr-kids-v4-explorer');
     return !!(await cache.match(new URL('./index.html',location.href).href));
   }), true);
   await cta.click();
-  assert.equal(await page.locator('.story-card').count(),30);
-  assert.match(await page.locator('.story-card').nth(1).textContent(),/مكتملة/);
+  assert.equal(await page.locator('.story-card').count(),34);
+  assert.match(await page.locator('.story-original .story-card').nth(1).textContent(),/مكتملة/);
   await page.getByRole('button',{name:/الأرنب والسلحفاة/}).click();
   await page.getByRole('button',{name:'التالي'}).click();
   assert.match(await page.locator('.storyText').textContent(),/السلحفاة تمشي/);

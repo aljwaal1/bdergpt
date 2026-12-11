@@ -18,7 +18,7 @@ test('real app reads a validated bookmark independently of legacy progress', () 
   vm.runInContext('story(0,3)',context);
   assert.equal(values.get('badr-kids-bookmark-v1'),'[0,3]');
   assert.equal(JSON.parse(values.get('badr-kids-state-v3')).stars,12);
-  for(const invalid of ['[0,7]','[30,0]','["1",0]','{','[0,-1]']) {
+  for(const invalid of ['[0,7]','[34,0]','["1",0]','{','[0,-1]']) {
     values.set('badr-kids-bookmark-v1',invalid);
     vm.runInContext('home()',context);
     assert.match(root.innerHTML,/اختر قصة/);
