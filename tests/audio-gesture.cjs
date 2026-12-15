@@ -1,0 +1,14 @@
+const vm=require('node:vm'),assert=require('node:assert/strict');
+let played=[],paused=[],toasts=[],lookups=0;
+const box={ document:{querySelector:()=>({innerHTML:''}),querySelectorAll:()=>[],body:{appendChild(){}} ,createElement:()=>({set textContent(v){toasts.push(v)},remove(){}})}, window:{},navigator:{}, localStorage:{getItem:()=>null}, setTimeout(){}, Audio:function(path){this.play=()=>{played.push(path);return Promise.resolve()};this.pause=()=>paused.push(path)} };
+vm.createContext(box);vm.runInContext(require('node:fs').readFileSync(require('node:path').join(__dirname,'..','app.js'),'utf8'),box);
+vm.runInContext("getAudio=()=>{lookup();return new Promise(()=>{})}",Object.assign(box,{lookup:()=>lookups++}));
+box.playRecordedOrSpeak('arabic:ar0:ar','ألف');
+assert.deepEqual(played,['assets/audio/human/letters/alif.mp3']);
+assert.equal(lookups,0);
+box.story(30,0);assert.equal(paused.length,1);
+box.playRecordedOrSpeak('story30:0:ar','نص');
+assert.equal(played.at(-1),'assets/audio/human/counting/02.mp3');
+box.home();assert.equal(paused.length,2);
+box.playRecordedOrSpeak('animals:lion:ar','أسد');assert.equal(lookups,1);
+console.log('Passed: direct human playback, story mapping, navigation cancellation, ordinary local recording lookup');
