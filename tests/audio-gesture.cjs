@@ -1,6 +1,6 @@
 const vm=require('node:vm'),assert=require('node:assert/strict');
 let played=[],paused=[],toasts=[],lookups=0;
-const box={ document:{querySelector:()=>({innerHTML:''}),querySelectorAll:()=>[],body:{appendChild(){}} ,createElement:()=>({set textContent(v){toasts.push(v)},remove(){}})}, window:{},navigator:{}, localStorage:{getItem:()=>null}, setTimeout(){}, Audio:function(path){this.play=()=>{played.push(path);return Promise.resolve()};this.pause=()=>paused.push(path)} };
+const box={ document:{querySelector:()=>({innerHTML:'', contains:()=>false, querySelectorAll:()=>[]}),querySelectorAll:()=>[],body:{appendChild(){}} ,createElement:()=>({set textContent(v){toasts.push(v)},remove(){}})}, window:{},navigator:{}, localStorage:{getItem:()=>null}, setTimeout(){}, Audio:function(path){this.play=()=>{played.push(path);return Promise.resolve()};this.pause=()=>paused.push(path)} };
 vm.createContext(box);vm.runInContext(require('node:fs').readFileSync(require('node:path').join(__dirname,'..','app.js'),'utf8'),box);
 vm.runInContext("getAudio=()=>{lookup();return new Promise(()=>{})}",Object.assign(box,{lookup:()=>lookups++}));
 box.playRecordedOrSpeak('arabic:ar0:ar','ألف');

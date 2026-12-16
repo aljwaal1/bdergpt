@@ -9,7 +9,7 @@ const sandbox = () => {
   const ctx = vm.createContext({
     console, Blob, setTimeout(){}, navigator:{},window:{},
     localStorage:{ getItem(){return null} },
-    document:{ querySelector(){return {innerHTML:''}} },
+    document:{ querySelector(){return {innerHTML:'', contains:()=>false, querySelectorAll:()=>[]}} },
     Audio: class {
       constructor(src) { this.src = src }
       play() { events.push(this.src); return Promise.resolve() }
@@ -29,9 +29,9 @@ test('each of the 28 existing letters uses its own bundled recording',async()=>{
   assert.match(events[14],/\/dad\.mp3$/);
   assert.match(events[25],/\/haa\.mp3$/);
 });
-test('existing user recordings take precedence',async()=>{
+test('existing user recordings remain playable through the dedicated button',async()=>{
   const {events,run}=sandbox();
-  await run("getAudio=async()=>new Blob(['personal']); playRecordedOrSpeak('arabic:ar14:ar','ض')");
+  await run("getAudio=async()=>new Blob(['personal']); playRec('arabic:ar14:ar')");
   assert.deepEqual(events,['personal']);
 });
 test('added story pages keep the 30 existing story slots and their keys',async()=>{
@@ -51,5 +51,5 @@ test('known human clips never silently become device speech on a playback error'
   const {events,ctx,run}=sandbox(); ctx.Audio = class { play(){return Promise.reject(new Error('not ready'))} pause(){} };
   run("toast=(text)=>events.push(text)");
   await run("playRecordedOrSpeak('arabic:ar14:ar','ض')");
-  assert.deepEqual(events,['تعذّر تشغيل التسجيل. اضغط للمحاولة مجددًا.']);
+  assert.deepEqual(events,['تعذّر تشغيل التسجيل البشري. اضغط للمحاولة مجددًا.']);
 });
