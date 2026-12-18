@@ -57,7 +57,7 @@ function playHumanRecording(path){
   return bundledHumanPlayer.play();
 }
 function nav(active){return `<nav class="nav" aria-label="أقسام عالم بدر"><button class="${active==='home'?'on':''}"${active==='home'?' aria-current="page"':''} onclick="home()">🐻<br>الرئيسية</button><button class="${active==='games'?'on':''}"${active==='games'?' aria-current="page"':''} onclick="games()">🎮<br>الألعاب</button><button class="${active==='stories'?'on':''}"${active==='stories'?' aria-current="page"':''} onclick="storiesPage()">📖<br>القصص</button><button class="${active==='ach'?'on':''}"${active==='ach'?' aria-current="page"':''} onclick="achievements()">⭐<br>إنجازاتي</button><button onclick="parentPanel()">👨‍👩‍👧<br>الوالدان</button></nav>`}
-function layout(html,active='home'){stopLessonAudio();const restoreFocus=app.contains(document.activeElement);app.innerHTML=`<main class="wrap" tabindex="-1">${html}</main>${nav(active)}`;if(restoreFocus)app.querySelector("main").focus({preventScroll:true});app.querySelectorAll('[data-rec-key]').forEach(x=>updateRecStatus(x.dataset.recKey))}
+function layout(html,active='home'){leaveRecordingScreen();stopLessonAudio();const restoreFocus=app.contains(document.activeElement);app.innerHTML=`<main class="wrap" tabindex="-1">${html}</main>${nav(active)}`;if(restoreFocus)app.querySelector("main").focus({preventScroll:true});app.querySelectorAll('[data-rec-key]').forEach(x=>updateRecStatus(x.dataset.recKey))}
 function speak(text,lang='ar-JO'){stopLessonAudio();try{speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(String(text));u.lang=lang;u.rate=lang.startsWith('ar')?.82:.86;u.pitch=1.02;let vs=speechSynthesis.getVoices();let v=vs.find(x=>x.lang&&x.lang.toLowerCase().startsWith(lang.slice(0,2).toLowerCase()))||null;if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}}
 if('speechSynthesis'in window){speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices();setTimeout(()=>speechSynthesis.getVoices(),300)}
 function audioKey(kind,id,field='ar'){return `${kind}:${id}:${field}`}
@@ -73,36 +73,73 @@ async function getAudioRecord(key){let db=await openDB();return new Promise((res
 async function getAudio(key){let r=await getAudioRecord(key);return r&&r.blob?r.blob:r}
 async function delAudio(key){let db=await openDB();return new Promise((res,rej)=>{let tx=db.transaction('audios','readwrite');tx.objectStore('audios').delete(key);tx.oncomplete=()=>{db.close();res()};tx.onerror=()=>{db.close();rej(tx.error)}})}
 function bestMime(){let opts=['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];return opts.find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||''}
-let mediaRecorder=null, chunks=[], recKey='', recStream=null, recTimer=null, recStartedAt=0;
+let recording=null;
 function secureAudioOk(){return location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1'}
-async function startRec(key){try{
-  if(!secureAudioOk()){toast('التسجيل يحتاج فتح التطبيق من رابط HTTPS وليس كملف عادي');return}
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('المتصفح لا يدعم تسجيل الصوت هنا');return}
-  if(!window.MediaRecorder){toast('هذا المتصفح لا يدعم MediaRecorder. جرب Safari/Chrome محدث');return}
-  if(mediaRecorder&&mediaRecorder.state==='recording')stopRec();
-  recStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-  chunks=[];recKey=key;recStartedAt=Date.now();let mime=bestMime();
-  mediaRecorder=new MediaRecorder(recStream,mime?{mimeType:mime}:undefined);
-  mediaRecorder.ondataavailable=e=>{if(e.data&&e.data.size>0)chunks.push(e.data)};
-  mediaRecorder.onerror=()=>toast('حدث خطأ أثناء التسجيل');
-  mediaRecorder.onstop=async()=>{
-    try{
-      clearInterval(recTimer);recTimer=null;
-      recStream&&recStream.getTracks().forEach(t=>t.stop());recStream=null;
-      if(!chunks.length){toast('لم يتم التقاط صوت. جرّب مرة أخرى');return}
-      let type=mediaRecorder.mimeType||mime||chunks[0].type||'audio/mp4';
-      let blob=new Blob(chunks,{type});
-      if(blob.size<800){toast('التسجيل قصير جداً أو فارغ');return}
-      await putAudio(recKey,{blob,type,createdAt:Date.now(),size:blob.size});
-      toast('تم حفظ التسجيل العربي ✅');
-      updateRecStatus(recKey);
-    }catch(err){toast('تعذر حفظ التسجيل على الجهاز')}
-  };
-  mediaRecorder.start(250);
-  toast('بدأ التسجيل... قل الكلمة بوضوح ثم اضغط إيقاف');
-  recTimer=setInterval(()=>{let el=recordingStatus(recKey);if(el)el.textContent='🔴 جاري التسجيل: '+Math.max(1,Math.round((Date.now()-recStartedAt)/1000))+' ث'},500);
-}catch(e){toast(e&&e.name==='NotAllowedError'?'اسمح للميكروفون من إعدادات المتصفح':'تعذر تشغيل الميكروفون')}}
-function stopRec(){if(mediaRecorder&&mediaRecorder.state==='recording'){mediaRecorder.stop();toast('جاري حفظ التسجيل...')}else toast('لا يوجد تسجيل شغال')}
+function releaseRecordingStream(session){
+  clearInterval(session.timer);
+  session.stream?.getTracks().forEach(track=>track.stop());
+  session.stream=null;
+}
+function failRecording(session,message){
+  releaseRecordingStream(session);
+  if(recording===session){recording=null;toast(message);}
+}
+function finishRecording(session){
+  if(session.phase!=='active')return;
+  session.phase='saving';
+  try{
+    if(session.recorder.state==='recording')session.recorder.stop();
+    releaseRecordingStream(session);
+  }catch{failRecording(session,'تعذّر إيقاف التسجيل وحفظه.');}
+}
+function leaveRecordingScreen(){
+  if(recording?.phase==='pending')recording=null;
+  else if(recording)finishRecording(recording);
+}
+window.addEventListener?.('pagehide',leaveRecordingScreen);
+async function startRec(key){
+  if(!secureAudioOk()){toast('التسجيل يحتاج فتح التطبيق من رابط HTTPS وليس كملف عادي');return;}
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast('هذا المتصفح لا يدعم التسجيل هنا.');return;}
+  if(recording){toast(recording.phase==='saving'?'انتظر حتى ينتهي حفظ التسجيل الحالي.':'هناك تسجيل قيد التشغيل أو بانتظار الإذن.');return;}
+  stopLessonAudio();
+  const session={key,phase:'pending',stream:null,recorder:null,timer:null,chunks:[]};
+  recording=session;
+  try{
+    session.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    if(recording!==session){releaseRecordingStream(session);return;}
+    const mime=bestMime(), recorder=new MediaRecorder(session.stream,mime?{mimeType:mime}:undefined);
+    session.recorder=recorder;
+    recorder.ondataavailable=e=>{if(recording===session&&e.data?.size>0)session.chunks.push(e.data);};
+    recorder.onerror=()=>failRecording(session,'حدث خطأ أثناء التسجيل');
+    recorder.onstop=async()=>{
+      if(recording!==session)return;
+      session.phase='saving';
+      releaseRecordingStream(session);
+      try{
+        const type=recorder.mimeType||mime||session.chunks[0]?.type||'audio/mp4';
+        const blob=new Blob(session.chunks,{type});
+        if(blob.size<800){toast('التسجيل قصير جداً أو فارغ');return;}
+        await putAudio(session.key,{blob,type,createdAt:Date.now(),size:blob.size});
+        toast('تم حفظ التسجيل العربي ✅');
+        updateRecStatus(session.key);
+      }catch{toast('تعذر حفظ التسجيل على الجهاز');}
+      finally{if(recording===session)recording=null;}
+    };
+    recorder.start(250);
+    session.phase='active';
+    const started=Date.now();
+    toast('بدأ التسجيل... قل الكلمة بوضوح ثم اضغط إيقاف');
+    session.timer=setInterval(()=>{const el=recordingStatus(key);if(el)el.textContent='🔴 جاري التسجيل: '+Math.max(1,Math.round((Date.now()-started)/1000))+' ث';},500);
+  }catch(e){
+    failRecording(session,e?.name==='NotAllowedError'?'اسمح للميكروفون من إعدادات المتصفح':'تعذر تشغيل الميكروفون');
+  }
+}
+function stopRec(){
+  if(!recording){toast('لا يوجد تسجيل شغال');return;}
+  if(recording.phase==='pending'){recording=null;toast('ألغي طلب التسجيل.');return;}
+  if(recording.phase==='active')finishRecording(recording);
+  if(recording?.phase==='saving')toast('جاري حفظ التسجيل...');
+}
 async function playBlob(blob){return new Promise((res,rej)=>{let url=URL.createObjectURL(blob),a=new Audio(url);a.onended=()=>{URL.revokeObjectURL(url);res()};a.onerror=()=>{URL.revokeObjectURL(url);rej()};a.play().catch(rej)})}
 function stopLessonAudio(){
   audioTurn++;
