@@ -42,7 +42,7 @@ while(stories.length<30){let i=stories.length+1;stories.push([`قصة بدر ا�
 const HUMAN_LETTER_NAMES=["alif","ba","ta","tha","jim","ha","kha","dal","dhal","ra","zay","sin","shin","sad","dad","tta","zza","ayn","ghayn","fa","qaf","kaf","lam","mim","nun","haa","waw","ya"];
 stories.push(["لِنَعُدَّ الحَيَوَانَاتِ","🐘",["فِيلٌ وَاحِدٌ ذَاهِبٌ لِشُرْبِ المَاءِ.","زَرَافَتَانِ ذَاهِبَتَانِ لِشُرْبِ المَاءِ.","ثَلاَثَة جَوَامِيسَ وَأَرْبَعَةُ طُيُورٍ ذَاهِبُونَ أَيْضًا لِشُرْبِ المَاءِ.","خَمْسَةُ ظِبَاءٍ وَسِتَّةُ خَنَازِيرَ بَرِّيَّةٍ يَسِيرُونَ نَحْوَ المَاءِ.","سَبْعَةُ أَحْمِرَةٍ وَحْشِيَّةٍ تَجْرِي نَحْوَ المَاءِ.","ثَمَانِي ضَفَادِعَ وَتِسْعُ سَمَكَاتٍ يَسْبَحْنَ فِي المَاءِ.","أَسَدٌ وَاحِدٌ يُزَمْجِرُ. هُوَ أَيْضًا يُرِيدُ أَنْ يَشْرَبَ. مَنْ ذَا الذِي يَخَافُ مِنَ الأَسَدِ؟","فِيلٌ وَاحِدٌ يَشْرَبُ المَاءَ مَعَ الأَسَدِ."]]);
 // Local human recordings. Older lesson/story IDs and user recordings are unchanged.
-let bundledHumanPlayer=null, audioTurn=0;
+let audioTurn=0;
 function humanRecordingPath(key){
   const letter=/^arabic:ar(\d+):ar$/.exec(key);
   if(letter && HUMAN_LETTER_NAMES[Number(letter[1])]){
@@ -51,10 +51,58 @@ function humanRecordingPath(key){
   const page=/^story30:([0-7]):ar$/.exec(key);
   return page ? '../assets/audio/human/counting/'+String(Number(page[1])+2).padStart(2,'0')+'.mp3' : null;
 }
+// Own at most one media element for approved clips, animal sounds and personal recordings.
+let lessonPlayer=null;
+function syncLessonAudio(message='',playing=false){
+ const status=app.querySelector?.('[data-audio-status]');
+ const stop=app.querySelector?.('[data-audio-stop]');
+ if(status) status.textContent=message;
+ if(stop) stop.disabled=!playing;
+}
+function disposeLessonPlayer(player){
+ if(!player||player.disposed)return;
+ player.disposed=true;
+ if(lessonPlayer===player)lessonPlayer=null;
+ player.audio.onended=player.audio.onerror=player.audio.onwaiting=player.audio.onplaying=null;
+ try{player.audio.pause();}catch{}
+ if(player.objectUrl)URL.revokeObjectURL(player.objectUrl);
+}
+function playLessonMedia(src,{objectUrl='',failure='تعذّر تشغيل الصوت. حاول مرة أخرى.'}={}){
+ // Safari requires play() directly inside the initiating tap for built-in media.
+ disposeLessonPlayer(lessonPlayer);
+ let audio;
+ try{audio=new Audio(src);}catch(error){if(objectUrl)URL.revokeObjectURL(objectUrl);throw error;}
+ const player={audio,objectUrl,disposed:false};
+ lessonPlayer=player;
+ syncLessonAudio('جاري تجهيز الصوت…',true);
+ audio.onwaiting=()=>{if(lessonPlayer===player)syncLessonAudio('جاري تجهيز الصوت…',true);};
+ audio.onplaying=()=>{if(lessonPlayer===player)syncLessonAudio('جاري التشغيل',true);};
+ audio.onended=()=>{if(lessonPlayer===player){disposeLessonPlayer(player);syncLessonAudio('انتهى التشغيل');}};
+ audio.onerror=()=>{
+  if(lessonPlayer!==player)return;
+  disposeLessonPlayer(player);syncLessonAudio(failure);toast(failure);
+ };
+ const cleanup=error=>{
+  if(player.disposed)return;
+  disposeLessonPlayer(player);syncLessonAudio(failure);
+  throw error;
+ };
+ try{return Promise.resolve(audio.play()).then(()=>{
+  if(lessonPlayer===player)syncLessonAudio('جاري التشغيل',true);
+ },cleanup);}catch(error){return Promise.resolve().then(()=>cleanup(error));}
+}
 function playHumanRecording(path){
-  if(window.speechSynthesis) window.speechSynthesis.cancel();
-  bundledHumanPlayer=new Audio(path);
-  return bundledHumanPlayer.play();
+ return playLessonMedia(path,{failure:'تعذّر تشغيل التسجيل البشري. اضغط للمحاولة مجددًا.'});
+}
+async function playAnimal(filename){
+ if(!/^[a-z]+\.mp3$/.test(filename))return;
+ stopLessonAudio();
+ const turn=audioTurn;
+ try{await playLessonMedia('../assets/audio/animals/'+filename);}
+ catch(error){if(turn===audioTurn)toast('تعذّر تشغيل صوت الحيوان. حاول مرة أخرى.');}
+}
+function lessonAudioControls(){
+ return '<div class="lesson-audio"><p data-audio-status role="status" class="muted"></p><button data-audio-stop type="button" class="btn alt" onclick="stopLessonAudio()" disabled>⏹️ إيقاف الصوت</button></div>';
 }
 function nav(active){return `<nav class="nav" aria-label="أقسام عالم بدر"><button class="${active==='home'?'on':''}"${active==='home'?' aria-current="page"':''} onclick="home()">🐻<br>الرئيسية</button><button class="${active==='games'?'on':''}"${active==='games'?' aria-current="page"':''} onclick="games()">🎮<br>الألعاب</button><button class="${active==='stories'?'on':''}"${active==='stories'?' aria-current="page"':''} onclick="storiesPage()">📖<br>القصص</button><button class="${active==='ach'?'on':''}"${active==='ach'?' aria-current="page"':''} onclick="achievements()">⭐<br>إنجازاتي</button><button onclick="parentPanel()">👨‍👩‍👧<br>الوالدان</button></nav>`}
 function layout(html,active='home'){leaveRecordingScreen();stopLessonAudio();const restoreFocus=app.contains(document.activeElement);app.innerHTML=`<main class="wrap" tabindex="-1">${html}</main>${nav(active)}`;if(restoreFocus)app.querySelector("main").focus({preventScroll:true});app.querySelectorAll('[data-rec-key]').forEach(x=>updateRecStatus(x.dataset.recKey))}
@@ -140,29 +188,40 @@ function stopRec(){
   if(recording.phase==='active')finishRecording(recording);
   if(recording?.phase==='saving')toast('جاري حفظ التسجيل...');
 }
-async function playBlob(blob){return new Promise((res,rej)=>{let url=URL.createObjectURL(blob),a=new Audio(url);a.onended=()=>{URL.revokeObjectURL(url);res()};a.onerror=()=>{URL.revokeObjectURL(url);rej()};a.play().catch(rej)})}
+async function playBlob(blob){
+ const objectUrl=URL.createObjectURL(blob);
+ return playLessonMedia(objectUrl,{objectUrl,failure:'تعذّر تشغيل تسجيلك. حاول مرة أخرى.'});
+}
 function stopLessonAudio(){
-  audioTurn++;
-  if(bundledHumanPlayer){bundledHumanPlayer.pause();bundledHumanPlayer=null;}
-  if(window.speechSynthesis) window.speechSynthesis.cancel();
+ audioTurn++;
+ disposeLessonPlayer(lessonPlayer);
+ syncLessonAudio();
+ if(window.speechSynthesis)window.speechSynthesis.cancel();
 }
+document.addEventListener?.('visibilitychange',()=>{if(document.hidden)stopLessonAudio();});
+window.addEventListener?.('pagehide',stopLessonAudio);
 async function playRecordedOrSpeak(key,text){
-  stopLessonAudio();
-  const turn=audioTurn;
-  const path=humanRecordingPath(key);
-  if(path){
-    // The first play() must run inside the tap: awaiting storage can lose Safari's activation.
-    try{await playHumanRecording(path);}catch(e){if(turn===audioTurn)toast('تعذّر تشغيل التسجيل البشري. اضغط للمحاولة مجددًا.');}
-    return;
-  }
-  const local=await getAudio(key).catch(()=>null);
-  if(turn!==audioTurn)return;
-  if(local){
-    try{await playBlob(local);return;}catch(e){if(turn!==audioTurn)return;}
-  }
-  speak(text,'ar-JO');
+ stopLessonAudio();
+ const turn=audioTurn;
+ const path=humanRecordingPath(key);
+ if(path){
+  try{await playHumanRecording(path);}catch(error){if(turn===audioTurn)toast('تعذّر تشغيل التسجيل البشري. اضغط للمحاولة مجددًا.');}
+  return;
+ }
+ const local=await getAudio(key).catch(()=>null);
+ if(turn!==audioTurn)return;
+ if(local){
+  try{await playBlob(local);}catch(error){if(turn===audioTurn)toast('تعذّر تشغيل تسجيلك. حاول مرة أخرى.');}
+  return;
+ }
+ // Other legacy lessons retain their existing fallback only when there is no recording.
+ speak(text,'ar-JO');
 }
-async function playRec(key){stopLessonAudio();const turn=audioTurn;try{let b=await getAudio(key); if(turn!==audioTurn)return; if(b)await playBlob(b); else toast('لا يوجد تسجيل محفوظ بعد')}catch(e){toast('تعذر تشغيل التسجيل')}}
+async function playRec(key){
+ stopLessonAudio();const turn=audioTurn;
+ try{const blob=await getAudio(key);if(turn!==audioTurn)return;if(blob)await playBlob(blob);else toast('لا يوجد تسجيل محفوظ بعد');}
+ catch(error){if(turn===audioTurn)toast('تعذّر تشغيل تسجيلك. حاول مرة أخرى.');}
+}
 async function deleteRec(key){await delAudio(key);toast('تم حذف التسجيل');updateRecStatus(key)}
 function recordingStatus(key){const target=[...app.querySelectorAll('[data-rec-key]')].find(x=>x.dataset.recKey===key);return target?.matches('[data-rec-status]')?target:target?.querySelector('[data-rec-status]');}
 async function updateRecStatus(key){const el=recordingStatus(key);if(!el)return;try{let r=await getAudioRecord(key);if(!el.isConnected)return;el.textContent=r?'✅ يوجد تسجيل محفوظ — استمع إليه من «تشغيل تسجيلي»':'لا يوجد تسجيل محفوظ بعد';}catch(e){el.textContent='جاهز للتسجيل'}}
@@ -170,10 +229,10 @@ async function updateRecStatus(key){const el=recordingStatus(key);if(!el)return;
 function home(){layout(`<div class="topbar"><button class="pill" onclick="parentPanel()">👨‍👩‍👧 الوالدان</button><button class="iconBtn" onclick="parentPanel()">⚙️</button></div><section class="hero"><div class="heroContent"><div><div class="logo">عالم <b>بدر</b></div><div class="subtitle">نتعلم ونلعب معاً</div></div><div class="badrBig"><span class="heroWave">👋</span></div></div></section>${resumeCard()}<div class="sectionTitle">⭐ أقسام تعليمية مبهرة</div><div class="grid"><button class="tile" onclick="listPage('animals','الحيوانات','🐾')"><div class="emoji">🦁</div><b>الحيوانات</b><span>صور وأصوات</span></button><button class="tile" onclick="listPage('food','الفواكه والخضروات','🍎')"><div class="emoji">🍎</div><b>الفواكه والخضروات</b><span>عربي وإنجليزي</span></button><button class="tile" onclick="listPage('transport','وسائل النقل','🚗')"><div class="emoji">🚗</div><b>وسائل النقل</b><span>مركبات جميلة</span></button><button class="tile" onclick="listPage('colors','الألوان','🎨')"><div class="emoji">🎨</div><b>الألوان</b><span>تعلم باللمس</span></button><button class="tile" onclick="listPage('shapes','الأشكال','🔺')"><div class="emoji">🔺</div><b>الأشكال</b><span>دائرة ومربع</span></button><button class="tile" onclick="listPage('arabic','الحروف العربية','🔤')"><div class="emoji">أ ب</div><b>الحروف العربية</b><span>نطق وتسجيل</span></button><button class="tile" onclick="listPage('english','الحروف الإنجليزية','🔠')"><div class="emoji">A B</div><b>English Letters</b><span>Pronunciation</span></button><button class="tile" onclick="numbersPage()"><div class="emoji">123</div><b>الأرقام</b><span>0 إلى 20</span></button></div><div class="sectionTitle">🎮 ألعاب تعليمية ممتعة</div><div class="grid">${gameTiles()}</div>`,'home')}
 function gameTiles(){return [['quizPic','ترتيب الحروف','🧩'],['countGame','الأرقام والعد','🎈'],['englishPic','التركيب والصور','🍎'],['bubbleLetters','اختر الحرف الصحيح','🐱'],['memoryGame','لعبة الذاكرة','🧠'],['quizSound','من أنا؟','🐻'],['colorGame','فقاعات الحروف','🎈'],['shapeGame','متاهة الحيوانات','🐰']].map(g=>`<button class="tile gameTile" onclick="${g[0]}()"><div class="emoji">${g[2]}</div><b>${g[1]}</b><span>اضغط وابدأ</span></button>`).join('')}
 function listPage(kind,title,icon){let arr=data[kind];layout(`<div class="row space"><button class="back" onclick="home()">الرئيسية</button><span class="chip">${icon} ${title}</span></div><div class="grid">${arr.map((x,i)=>`<button class="tile" onclick="detail('${kind}',${i})"><div class="emoji">${x[1]}</div><b>${x[2]}</b><span>${x[3]||x[2]}</span></button>`).join('')}</div>`,'home')}
-function detail(kind,i){let x=data[kind][i], key=audioKey(kind,x[0]||i,'ar');let animalBtn=(kind==='animals'&&x[4])?`<button class="btn sun" onclick="new Audio('../assets/audio/animals/${x[4]}').play()">🐾 صوت الحيوان</button>`:'';layout(`<div class="row space"><button class="back" onclick="listPage('${kind}','${kind==='animals'?'الحيوانات':kind==='food'?'الفواكه والخضروات':kind==='transport'?'وسائل النقل':kind==='colors'?'الألوان':kind==='shapes'?'الأشكال':kind==='arabic'?'الحروف العربية':'الحروف الإنجليزية'}','')">رجوع</button><span class="chip">🐻 بدر معك</span></div><div class="wordAr">${x[2]}</div><div class="wordEn">${x[3]||''}</div><div class="scene"><div class="mainEmoji">${x[1]}</div></div><div class="card"><div class="infoBox">${x[5]||`اضغط على النطق، أو سجّل صوتك العربي ليصبح التطبيق بصوت بشري.`}</div><div class="actions"><button class="btn green" onclick="playRecordedOrSpeak('${key}','${x[2]}')">${humanRecordingPath(key)?"🔊 استمع إلى التسجيل البشري":"🔊 نطق عربي"}</button><button class="btn" onclick="speak('${x[3]||x[2]}','en-US')">🔊 English</button>${animalBtn}</div></div><div class="card recordPanel" data-rec-key="${key}"><h3 class="center">🎙️ تسجيل صوتك بالعربي</h3><p class="center">اضغط تسجيل وقل: "${x[2]}"</p><p class="center muted" data-rec-status>جاري فحص التسجيل...</p><div class="actions"><button class="btn pink" onclick="startRec('${key}')">🎙️ تسجيل</button><button class="btn sun" onclick="stopRec()">⏹️ إيقاف</button><button class="btn green" onclick="playRec('${key}')">▶️ تشغيل تسجيلي</button><button class="btn danger" onclick="deleteRec('${key}')">🗑️ حذف</button></div><div class="wavebar"></div></div><div class="thumbs">${data[kind].slice(0,10).map((t,j)=>`<button class="thumb" onclick="detail('${kind}',${j})">${t[1]}</button>`).join('')}</div>`,'home')}
+function detail(kind,i){let x=data[kind][i], key=audioKey(kind,x[0]||i,'ar');let animalBtn=(kind==='animals'&&x[4])?`<button class="btn sun" onclick="playAnimal('${x[4]}')">🐾 صوت الحيوان</button>`:'';layout(`<div class="row space"><button class="back" onclick="listPage('${kind}','${kind==='animals'?'الحيوانات':kind==='food'?'الفواكه والخضروات':kind==='transport'?'وسائل النقل':kind==='colors'?'الألوان':kind==='shapes'?'الأشكال':kind==='arabic'?'الحروف العربية':'الحروف الإنجليزية'}','')">رجوع</button><span class="chip">🐻 بدر معك</span></div><div class="wordAr">${x[2]}</div><div class="wordEn">${x[3]||''}</div><div class="scene"><div class="mainEmoji">${x[1]}</div></div><div class="card"><div class="infoBox">${x[5]||`اضغط على النطق، أو سجّل صوتك العربي ليصبح التطبيق بصوت بشري.`}</div><div class="actions"><button class="btn green" onclick="playRecordedOrSpeak('${key}','${x[2]}')">${humanRecordingPath(key)?"🔊 استمع إلى التسجيل البشري":"🔊 نطق عربي"}</button><button class="btn" onclick="speak('${x[3]||x[2]}','en-US')">🔊 English</button>${animalBtn}</div>${lessonAudioControls()}</div><div class="card recordPanel" data-rec-key="${key}"><h3 class="center">🎙️ تسجيل صوتك بالعربي</h3><p class="center">اضغط تسجيل وقل: "${x[2]}"</p><p class="center muted" data-rec-status>جاري فحص التسجيل...</p><div class="actions"><button class="btn pink" onclick="startRec('${key}')">🎙️ تسجيل</button><button class="btn sun" onclick="stopRec()">⏹️ إيقاف</button><button class="btn green" onclick="playRec('${key}')">▶️ تشغيل تسجيلي</button><button class="btn danger" onclick="deleteRec('${key}')">🗑️ حذف</button></div><div class="wavebar"></div></div><div class="thumbs">${data[kind].slice(0,10).map((t,j)=>`<button class="thumb" onclick="detail('${kind}',${j})">${t[1]}</button>`).join('')}</div>`,'home')}
 function numbersPage(){let arr=Array.from({length:21},(_,i)=>['num'+i,String(i),String(i),String(i)]);data.numbers=arr;listPage('numbers','الأرقام','🔢')}
 function storiesPage(){layout(`<div class="row space"><button class="back" onclick="home()">الرئيسية</button><span class="chip">📖 ${stories.length} قصة قصيرة</span></div>${resumeCard()}<div class="grid">${stories.map((s,i)=>`<button class="tile" onclick="story(${i},0)"><div class="emoji">${s[1]}</div><b>${s[0]}</b><span>${s[2].length} صفحات${i===30 ? " · صوت بشري" : ""}</span></button>`).join('')}</div>`,'stories')}
-function story(i,p){let s=stories[i];if(!s||!Number.isInteger(p)||p<0||p>=s[2].length)return;state.storyResume={story:i,page:p};save();let pages=s[2], pct=Math.round((p+1)/pages.length*100), key=audioKey('story'+i,p,'ar');layout(`<div class="row space"><button class="back" onclick="storiesPage()">القصص</button><span class="chip">${p+1}/${pages.length}</span></div><div class="card"><div class="progress"><i style="width:${pct}%"></i></div><h2 class="title">${s[0]}</h2><div class="scene"><div class="mainEmoji">${s[1]}</div></div><p class="storyText">${pages[p]}</p>${i===30 ? `<p class="center muted">قراءة مشاعل مهنا · <a href="https://global-asp.github.io/storybooks-arabic/stories/ar/0327/" target="_blank" rel="noopener noreferrer">المصدر</a> · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a></p>` : ""}<p class="center muted" data-rec-status data-rec-key="${key}">جاري فحص التسجيل...</p><div class="actions"><button class="btn green" onclick="playRecordedOrSpeak('${key}','${pages[p]}')">${humanRecordingPath(key)?"🔊 استمع إلى القراءة البشرية":"🔊 اسمع الصفحة"}</button><button class="btn pink" onclick="startRec('${key}')">🎙️ سجل الصفحة</button><button class="btn sun" onclick="stopRec()">⏹️ إيقاف</button><button class="btn alt" onclick="playRec('${key}')">▶️ تسجيلي</button>${p>0?`<button class="btn alt" onclick="story(${i},${p-1})">السابق</button>`:''}${p<pages.length-1?`<button class="btn" onclick="story(${i},${p+1})">التالي</button>`:`<button class="btn sun" onclick="finishStory(${i})">أنهيت القصة ⭐</button>`}</div></div>`,'stories')}
+function story(i,p){let s=stories[i];if(!s||!Number.isInteger(p)||p<0||p>=s[2].length)return;state.storyResume={story:i,page:p};save();let pages=s[2], pct=Math.round((p+1)/pages.length*100), key=audioKey('story'+i,p,'ar');layout(`<div class="row space"><button class="back" onclick="storiesPage()">القصص</button><span class="chip">${p+1}/${pages.length}</span></div><div class="card"><div class="progress"><i style="width:${pct}%"></i></div><h2 class="title">${s[0]}</h2><div class="scene"><div class="mainEmoji">${s[1]}</div></div><p class="storyText">${pages[p]}</p>${i===30 ? `<p class="center muted">قراءة مشاعل مهنا · <a href="https://global-asp.github.io/storybooks-arabic/stories/ar/0327/" target="_blank" rel="noopener noreferrer">المصدر</a> · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a></p>` : ""}<p class="center muted" data-rec-status data-rec-key="${key}">جاري فحص التسجيل...</p><div class="actions"><button class="btn green" onclick="playRecordedOrSpeak('${key}','${pages[p]}')">${humanRecordingPath(key)?"🔊 استمع إلى القراءة البشرية":"🔊 اسمع الصفحة"}</button><button class="btn pink" onclick="startRec('${key}')">🎙️ سجل الصفحة</button><button class="btn sun" onclick="stopRec()">⏹️ إيقاف</button><button class="btn alt" onclick="playRec('${key}')">▶️ تسجيلي</button>${p>0?`<button class="btn alt" onclick="story(${i},${p-1})">السابق</button>`:''}${p<pages.length-1?`<button class="btn" onclick="story(${i},${p+1})">التالي</button>`:`<button class="btn sun" onclick="finishStory(${i})">أنهيت القصة ⭐</button>`}</div>${lessonAudioControls()}</div>`,'stories')}
 function finishStory(i){if(!state.stories[i]){state.stories[i]=1;state.stars+=2}if(state.storyResume?.story===i)state.storyResume=null;save();toast('رائع! أنهيت القصة');storiesPage()}
 function games(){layout(`<div class="sectionTitle">🎮 ألعاب تعليمية مفتوحة</div><div class="grid">${gameTiles()}</div>`,'games')}
 function pick(a){return a[Math.floor(Math.random()*a.length)]}function shuffle(a){return [...a].sort(()=>Math.random()-.5)}function pool(){return [...data.animals,...data.food,...data.transport]}
