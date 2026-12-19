@@ -64,6 +64,8 @@ const PUBLIC=Object.freeze([
   "ios-web/app.js",
   "ios-web/explapp-base.v1.css",
   "ios-web/explapp-ios.v1.css",
+  "ios-web/explapp-reminders.css",
+  "ios-web/explapp-reminders.js",
   "ios-web/index.html",
   "ios-web/manifest.webmanifest",
   "ios-web/styles.css",
